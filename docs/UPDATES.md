@@ -1,4 +1,16 @@
-# v4.4.3.19
+# v4.4.3.20
+
+## 首页会话列表拖拽排序 (Home Session List Drag-and-Drop Reordering)
+
+- **支持拖拽调整会话顺序并持久化**：首页会话列表新增卡片拖拽手柄，在全部会话与分组筛选视图下均可按住拖动调整会话顺序并持久化保存；分组筛选视图采用槽位保留子集重排，不影响其他分组会话相对位置，同时支持列表边缘自动滚动、平滑补间动画，并完整保留单击连接与长按上下文菜单交互。
+- **Drag-and-Drop Session Reordering**: Added drag handles on home session cards for persistent reordering in both all-sessions and group-filtered views (slot-preserving subset reorder for filtered groups), complete with edge auto-scroll, smooth reorder animations, and preserved tap-to-connect and long-press menu interactions.
+
+## 远端唤醒机制与交互优化 (Remote Wake-Up & Interaction Improvements)
+
+- **优化远端屏幕唤醒逻辑**：`ScrcpyController.wakeUpScreen()` 改为直接发送 `KEYCODE_WAKEUP` 按键事件，移除模拟滑动唤醒及恢复前台时的冗余唤醒调用，避免误触远端界面或影响后续触摸事件。
+- **远端启动应用展示应用名称**：会话配置中选择与回显远端启动应用时解析并展示应用名称（`应用名 (包名)`），并按显示名称排序，提升选择效率。
+- **全局悬浮组件 Miuix 主题对齐**：将调试日志悬浮面板（`DebugLogOverlay`）与设备管理悬浮按钮（`SessionManagementAddFab`）迁移至 Miuix 体系并跟随应用深浅色主题。
+- **Wake-Up, Start-App Picker & Miuix Alignment**: Switched `wakeUpScreen()` to send `KEYCODE_WAKEUP` directly instead of synthetic touch swipes (removing redundant foreground-resume wake calls), added app label display/sorting in the remote start-app picker, and aligned `DebugLogOverlay` and `SessionManagementAddFab` with Miuix components and app theme mode.
 
 ## 三星 Android 11 编码器栈溢出修复 (Samsung Android 11 Encoder Crash Fix)
 

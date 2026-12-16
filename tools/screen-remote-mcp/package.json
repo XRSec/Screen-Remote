@@ -1,6 +1,6 @@
 {
   "name": "screen-remote-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "MCP diagnostics and app URL commands for Screen Remote debug builds",

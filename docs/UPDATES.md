@@ -1,3 +1,29 @@
+# v4.4.3.22
+
+## 内置 Tailscale 稳定性加固、原生发现与测速链路完善 (Built-in Tailscale Stability, Native Discovery & Benchmark Support)
+
+- **Android 沙盒闪退与主线程 ANR 修复**：在 `tsnet_bridge.go` 启动前自动准备应用私有 `logs` / `cache` / `tmp` 目录并导出 `TS_LOGS_DIR`、`XDG_CACHE_HOME`、`TMPDIR` 与兜底 `HOME`，彻底解决 Android 沙盒下 `logpolicy.LogsDir` 触发 `SIGABRT` 闪退的问题，并在 `runConnect` 顶层增加 `recover()` 防御兜底；同时将 `TailscaleRuntimeManager` 全部阻塞引擎调用切至 `Dispatchers.IO` 避免 UI 线程卡顿。
+- **内置 `tsnet` 原生 Peer 发现与版本标识修复**：新增 `tsnet_discovery.go` 导出 `ListPeersJSON()`（经 `LocalClient().Status` 拉取完整对端，兼容 Headscale 自定义网段）与 `ProbeAdb()`（直走 `tsnet` 隧道探测 TCP/TLS ADB），并重编 4-ABI 16 KB 页对齐 `tsnet-android.aar`；`build_aar.sh` 注入 `-ldflags` 版本标记（`1.106.6-screenremote`），消除 Tailscale 控制台 `-ERR-BuildInfo` 显示。
+- **连接延迟测试接入 `tsnet` 与自动续期教程细化**：修复 `AdbLatencyBenchmark` 中 `ConnectionTransport.TAILSCALE` 绕过 `TailscaleTunnelResolver.ensureForward()` 的遗漏，并在 `finally` 严格释放 `ForwardLease` 防泄漏；同步细化内置 Tailscale 高级设置中可滚动双语 OAuth 配置教程（明确 `Tag owner` 与 `Keys → Auth Keys (Write)` 权限选择）。
+- **Built-in Tailscale Hardening, Native Discovery & Benchmarking**: Fixed Android sandbox `logpolicy.LogsDir` `SIGABRT` crashes by provisioning private `logs/cache/tmp` directories and exporting `TS_LOGS_DIR` / `XDG_CACHE_HOME` / `TMPDIR` / fallback `HOME` with top-level `recover()` protection, and offloaded blocking `TailscaleRuntimeManager` calls onto `Dispatchers.IO`. Added native `ListPeersJSON()` and `ProbeAdb()` over `tsnet` (rebuilt 4-ABI 16 KB-aligned AAR), stamped `-ldflags` versions (`1.106.6-screenremote`) to eliminate `-ERR-BuildInfo`, routed `AdbLatencyBenchmark` Tailscale rounds through `TailscaleTunnelResolver.ensureForward()` with strict `ForwardLease` cleanup, and expanded the scrollable bilingual OAuth auto-renewal setup guide.
+
+## 附近 ADB 五通道全并行流式扫描与发现列表统一 (5-Channel Concurrent Streaming ADB Discovery & Unified Pickers)
+
+- **T+0 ms 五通道全并行 + 流式判活**：重构 `NearbyAdbScanner` 为历史端点、本机常用/自定义端口、内置 `tsnet`、系统 Tailscale VPN 与局域网单波 256 并发流式判活五路并行起跑，移除 Android 10+ 失效的 ARP 死等；单台 IP 收到 TCP RST 后立即触发常用与自定义端口扫描，共享跨阶段 `foundHosts` 跳过已命中主机的 35,536 个动态高位端口，并对局域网 `fastRst` 动态扫描收紧至 40 ms 超时 / 128 并发且优先探测 `32768..49999`，同时对 `tsnet` Peer 增加首探超时剪枝。
+- **首页与编辑会话共享缓存及严格按协议分流**：将 `MainScreen` 的 `NearbyAdbScanController` 透传至主/备会话地址编辑页，未点击刷新时直接复用首页扫描结果与实时进度；严格区分协议展示（TCP 仅显 TCP ADB、mDNS 仅显 mDNS、Tailscale 展示 `tsnet` 原生节点与 `100.64.0.0/10` 节点），并支持将 `Tailscale` 直接作为主/备设备类型选择。
+- **5-Channel Streaming Discovery & Unified Session Pickers**: Refactored `NearbyAdbScanner` into a T+0 ms five-channel parallel pipeline (history, local host, built-in `tsnet`, system Tailscale VPN, and 256-way streaming LAN liveness), sharing cross-stage `foundHosts` to skip dynamic scanning on already-found hosts, pruning slow `tsnet` peers on first timeout, and tightening fast-RST LAN dynamic probing to 40 ms / 128 workers prioritizing `32768..49999`. Shared `NearbyAdbScanController` between Home and the session editor for seamless cache/progress reuse with strict per-transport filtering (TCP-only, mDNS-only, Tailscale) and direct primary/backup Tailscale device type selection.
+
+## 手机端全量子弹窗 `0.95f` 等宽、手势交互与全量双语清扫 (Unified `0.95f` Mobile Dialogs, Gestures & Bilingual Sweep)
+
+- **全端手机子弹窗统一 `0.95f` 等宽**：将 `IOSAlertDialog`、`SessionManagementCenteredDialog` 与 TCP / Tailscale / mDNS / USB 设备选择弹窗统一对齐为 `AppDimens.WINDOW_WIDTH_RATIO`（`0.95f`）并补齐 `usePlatformDefaultWidth = false`，消除手机端嵌套弹窗双重缩窄问题。
+- **卡片手势直觉优化与全量中英双语清扫**：首页会话卡片调整为按住长按即弹操作菜单、继续挪动无缝切入拖拽排序；补齐 `values-zh/strings.xml` 并清扫全应用残留硬编码文案，按领域拆分大文案文件保持工程整洁。
+- **Unified `0.95f` Mobile Sub-Dialogs, Gestures & Bilingual Polish**: Standardized `IOSAlertDialog`, `SessionManagementCenteredDialog`, and all device-discovery dialogs onto `0.95f` width with `usePlatformDefaultWidth = false`, refined Home card long-press to open the action menu immediately while transitioning into drag-reorder on movement, added `values-zh/strings.xml`, and completed a full app-wide bilingual copy sweep.
+
+## 调试诊断与 `screen-remote-mcp` v0.6.0 升级 (Debug Diagnostics & `screen-remote-mcp` v0.6.0)
+
+- **MCP v0.6.0 与语义树修复**：为 `DebugSemanticsExporter.register/unregister` 补齐 `@JvmStatic` 修复 `get_ui_semantics` 反射注册；扩展调试诊断 Provider（`tailscale` / `discovery` / `sessions`）与 `screen-remote://` DeepLink 设置/远控路由，并升级 `tools/screen-remote-mcp` 至 `v0.6.0`（68 项单测与 16 工具实机 smoke test 全绿）。
+- **Diagnostics & MCP v0.6.0**: Added `@JvmStatic` to `DebugSemanticsExporter.register/unregister` to fix `get_ui_semantics`, expanded read-only debug diagnostics (`tailscale`, `discovery`, `sessions`) and `screen-remote://` deep-link routes, and upgraded `tools/screen-remote-mcp` to `v0.6.0` (68 unit/integration tests and 16 live read-only smoke checks passing).
+
 # v4.4.3.21
 
 ## Android 端内置 Tailscale（免 VpnService 跨网直连）(Built-in Android Tailscale without VpnService)

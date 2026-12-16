@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 
 const DEFAULT_AUTHORITY = "com.screen.remote.android.debug.diagnostics";
 const DEFAULT_TIMEOUT_MS = 10_000;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 export class AdbDiagnosticsClient {
   constructor({
@@ -98,22 +99,43 @@ export class AdbDiagnosticsClient {
     };
   }
 
-  #run(args) {
+  async captureScreenshot(requestedSerial) {
+    const controller = await this.resolveController(requestedSerial);
+    const buffer = await this.#runBinary(["-s", controller.serial, "exec-out", "screencap", "-p"]);
+    if (!isValidPngBuffer(buffer)) {
+      throw new Error("Controller screenshot capture returned empty or invalid PNG data");
+    }
+    return {
+      controller,
+      buffer,
+      capturedAtEpochMs: Date.now(),
+    };
+  }
+
+  async #run(args) {
+    const buffer = await this.#spawnAdb(args);
+    return buffer.toString("utf8").trim();
+  }
+
+  #runBinary(args) {
+    return this.#spawnAdb(args);
+  }
+
+  #spawnAdb(args) {
     return new Promise((resolve, reject) => {
       const child = spawn(this.adbPath, args, {
         stdio: ["ignore", "pipe", "pipe"],
       });
-      let stdout = "";
+      const stdoutChunks = [];
       let stderr = "";
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
         reject(new Error(`ADB command timed out after ${this.timeoutMs}ms`));
       }, this.timeoutMs);
 
-      child.stdout.setEncoding("utf8");
       child.stderr.setEncoding("utf8");
       child.stdout.on("data", (chunk) => {
-        stdout += chunk;
+        stdoutChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       });
       child.stderr.on("data", (chunk) => {
         stderr += chunk;
@@ -124,14 +146,24 @@ export class AdbDiagnosticsClient {
       });
       child.on("close", (code) => {
         clearTimeout(timer);
+        const stdoutBuffer = Buffer.concat(stdoutChunks);
         if (code !== 0) {
-          reject(new Error(`ADB exited with code ${code}: ${stderr.trim() || stdout.trim()}`));
+          const message = stderr.trim() || stdoutBuffer.toString("utf8").trim();
+          reject(new Error(`ADB exited with code ${code}: ${message}`));
           return;
         }
-        resolve(stdout.trim());
+        resolve(stdoutBuffer);
       });
     });
   }
+}
+
+export function isValidPngBuffer(buffer) {
+  return (
+    Buffer.isBuffer(buffer) &&
+    buffer.length > PNG_SIGNATURE.length &&
+    buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+  );
 }
 
 export function parseActivityStartOutput(output) {

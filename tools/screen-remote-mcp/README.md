@@ -1,6 +1,6 @@
 # Screen Remote MCP
 
-MCP diagnostics and app commands for Screen Remote debug builds. The server runs locally over STDIO, reads structured runtime snapshots through ADB, and opens typed `screen-remote://` commands through Android Activity Manager. It never builds or installs an APK.
+MCP diagnostics and app commands for Screen Remote debug builds (`v0.6.0`). The server runs locally over STDIO, reads structured runtime snapshots through ADB, captures controller screenshots via `exec-out screencap -p`, and opens typed `screen-remote://` commands through Android Activity Manager. It never builds or installs an APK.
 
 ## Diagnostic tools
 
@@ -15,19 +15,26 @@ MCP diagnostics and app commands for Screen Remote debug builds. The server runs
 - `get_connection_timeline`
 - `get_diagnostic_bundle`
 - `get_url_catalog`
+- `get_ui_semantics`: inspect the Compose UI semantics tree with `query`, `clickableOnly` (with role fallback), and `maxNodes`
+- `get_tailscale_status`: inspect Tailscale VPN status, assigned IPs, and credential presence flags (never secrets)
+- `get_discovered_devices`: inspect mDNS (with API 37 local network permission state), USB, and Local ADB discovery
+- `list_sessions`: inspect saved sessions, connection candidates, scrcpy configuration, and `hasShellPassword` (never secrets)
 
-`sample_runtime_metrics` calculates TX/RX bit rates from two cumulative counter snapshots. `get_diagnostic_bundle` combines device, session, socket, metrics, log summary, timeline, and consistency findings in one result.
+`sample_runtime_metrics` calculates TX/RX bit rates from two cumulative counter snapshots. `get_diagnostic_bundle` combines device, session, socket, metrics, Tailscale/discovery/session summaries (with graceful fallback on older APKs), log summary, timeline, and automated findings in one result.
 
-## App command tools
+## App command & host capture tools
 
 - `build_screen_remote_url`: build a URL without opening Android
 - `open_screen_remote_url`: open any validated app-command URL
-- `start_scrcpy`: start by case-sensitive session ID, case-sensitive name, or `host:port`, with custom parameters
+- `start_scrcpy`: start by case-sensitive session ID, case-sensitive name, or address (`<host>:<port>`, `tcp:`, `usb:`, `mdns:`, `ts:`), with custom parameters (`compatibilityMode`, `screenRotationPolicy`, etc.) and optional `waitForReady` / `timeoutMs` readiness polling
 - `open_session_manager`: open device, file, app, process, port-forward, utility, or command management
-- `open_session_editor`: open new/edit; `host:port` prefills a new session
-- `set_app_setting`: apply debug, log, theme, language, update-channel, and other settings
+- `open_session_editor`: open new/edit; supports TCP, USB, mDNS, and Tailscale (`ts:<host>:<port>`) address prefill
+- `open_settings_page`: open any of the 12 `SettingsDestination` pages (`root`, `about`, `appearance`, `language`, `logs`, `groups`, `adb-keys`, `backup`, `tailscale`, `local-adb`, `custom-commands`, `feature-guide`)
+- `set_app_setting`: apply debug, log, `allowscreencapture`, theme, language, update-channel, and other settings
 - `generate_adb_keys`: regenerate the app ADB key pair
 - `disconnect_session`: disconnect the active scrcpy session
+- `send_remote_action`: trigger `wake`, `back`, `home`, `recents`, `toggle-layout-inspector`, `send-text` (`text`), or `reset-session` (`target`)
+- `capture_controller_screenshot`: capture a controller PNG via strict `adb exec-out screencap -p` spawn to `outputPath` or a unique `os.tmpdir()` file
 
 App command tools select the Android controller in the same way as diagnostic tools. They launch only the app URL; Android Studio remains responsible for build/install/run.
 
@@ -37,6 +44,9 @@ App command tools select the Android controller in the same way as diagnostic to
 - `screen-remote://runtime/session`
 - `screen-remote://runtime/sockets`
 - `screen-remote://runtime/metrics`
+- `screen-remote://runtime/tailscale`
+- `screen-remote://runtime/discovery`
+- `screen-remote://runtime/sessions`
 - `screen-remote://runtime/diagnostic-bundle`
 - `screen-remote://links/catalog`
 
@@ -94,14 +104,21 @@ enabled_tools = [
   "get_connection_timeline",
   "get_diagnostic_bundle",
   "get_url_catalog",
+  "get_ui_semantics",
+  "get_tailscale_status",
+  "get_discovered_devices",
+  "list_sessions",
   "build_screen_remote_url",
   "open_screen_remote_url",
   "start_scrcpy",
   "open_session_manager",
   "open_session_editor",
+  "open_settings_page",
   "set_app_setting",
   "generate_adb_keys",
   "disconnect_session",
+  "send_remote_action",
+  "capture_controller_screenshot",
 ]
 default_tools_approval_mode = "auto"
 ```
@@ -138,9 +155,10 @@ Screen Remote uses the same `screen-remote://` scheme for shareable app commands
 
 Use `get_url_catalog` or read `screen-remote://links/catalog` to get:
 
-- every settings destination;
+- all 12 settings destinations (`settings`, `settings/about`, ..., `settings/feature-guide`);
 - typed setting commands with current values, allowed values, and ready-to-open URLs;
 - every management section and its supported query parameters;
+- remote action (`wake`, `back`, `home`, `recents`, `toggle-layout-inspector`), remote text, and reset session templates;
 - scrcpy, edit, and per-section management URLs for each saved session.
 
 See the [URL Scheme Automation wiki page](https://github.com/XRSec/Screen-Remote/wiki/URL-Scheme-Automation-EN)
@@ -148,9 +166,9 @@ for the complete protocol.
 
 ## Execution invariants
 
-- Diagnostic and URL-building tools carry read-only annotations; app-command tools are annotated according to their effects.
+- Diagnostic and URL-building tools carry read-only annotations; app-command and host-file tools are annotated according to their effects.
 - The Android provider exists only in the debug source set and requires Android's privileged `DUMP` permission, which host ADB shell holds.
 - The provider rejects insert, update, and delete operations.
-- App commands use argument-array process spawning and do not invoke a host shell.
+- App commands and `exec-out screencap -p` use strict argument-array process spawning and do not invoke a host shell.
 - The generic URL opener rejects MCP-only `runtime` and `links` resource URLs.
 - scrcpy socket status reports the required `Video`, `Audio`, `Control` sequence. The MCP server does not expose low-level socket connection actions.

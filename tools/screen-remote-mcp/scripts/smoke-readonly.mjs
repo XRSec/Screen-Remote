@@ -16,7 +16,7 @@ const transport = new StdioClientTransport({
   args: [serverPath],
   stderr: "pipe",
 });
-const client = new Client({ name: "screen-remote-live-smoke", version: "0.5.0" });
+const client = new Client({ name: "screen-remote-live-smoke", version: "0.6.0" });
 const toolCases = [
   ["build_screen_remote_url", { action: "scrcpy", target: "Smoke test", parameters: { maxFps: 60 } }],
   ["list_devices", { controllerSerial }],
@@ -30,6 +30,10 @@ const toolCases = [
   ["get_connection_timeline", { controllerSerial, limit: 10 }],
   ["get_diagnostic_bundle", { controllerSerial, logLimit: 10 }],
   ["get_url_catalog", { controllerSerial }],
+  ["get_ui_semantics", { controllerSerial, maxNodes: 20 }],
+  ["get_tailscale_status", { controllerSerial }],
+  ["get_discovered_devices", { controllerSerial }],
+  ["list_sessions", { controllerSerial }],
 ];
 
 let failures = 0;

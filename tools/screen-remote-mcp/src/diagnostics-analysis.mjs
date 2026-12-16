@@ -43,11 +43,22 @@ export function buildConnectionTimeline(entries) {
   });
 }
 
-export function analyzeRuntime({ session, sockets, metrics, logs }) {
+export function analyzeRuntime({ session, sockets, metrics, logs, tailscale, discovery }) {
   const findings = [];
   const timeline = buildConnectionTimeline(logs);
   const hasEstablishedLog = timeline.some((event) => event.stage === "session");
 
+  appendSessionAndMediaFindings(findings, { session, sockets, metrics, logs, hasEstablishedLog });
+  appendTailscaleFindings(findings, tailscale);
+  appendDiscoveryFindings(findings, discovery);
+
+  if (findings.length === 0) {
+    findings.push(finding("info", "runtime_healthy", "No readiness inconsistency was detected in the current snapshot."));
+  }
+  return { findings, timeline };
+}
+
+function appendSessionAndMediaFindings(findings, { session, sockets, metrics, logs, hasEstablishedLog }) {
   if (!session.available) {
     findings.push(finding("warning", "client_unavailable", "No ScrcpyClient instance is registered in the app process."));
   } else if (!session.active) {
@@ -84,10 +95,100 @@ export function analyzeRuntime({ session, sockets, metrics, logs }) {
       finding("info", "live_logs_empty", "No in-memory logs are available; enable debug mode in Screen Remote for log diagnostics."),
     );
   }
-  if (findings.length === 0) {
-    findings.push(finding("info", "runtime_healthy", "No readiness inconsistency was detected in the current snapshot."));
+}
+
+function appendTailscaleFindings(findings, tailscale) {
+  if (!tailscale || tailscale.available === false) return;
+  if (tailscale.lastError) {
+    findings.push(finding("warning", "tailscale_error", `Tailscale reported an error: ${tailscale.lastError}`));
   }
-  return { findings, timeline };
+  if (tailscale.enabled && !tailscale.isRunning) {
+    findings.push(
+      finding(
+        "warning",
+        "tailscale_not_running",
+        `Tailscale is enabled (status: ${tailscale.status ?? "unknown"}) but is not running.`,
+      ),
+    );
+  }
+  if (!tailscale.hasAuthKey && !tailscale.hasOAuthCredentials) {
+    const severity = tailscale.enabled ? "warning" : "info";
+    const message = tailscale.enabled
+      ? "Tailscale is enabled without an auth key or OAuth credentials."
+      : "Tailscale is unconfigured (disabled with no auth key or OAuth credentials).";
+    findings.push(finding(severity, "tailscale_unconfigured", message));
+  }
+}
+
+function appendDiscoveryFindings(findings, discovery) {
+  if (!discovery || discovery.available === false) return;
+  const mdns = discovery.mdns;
+  if (mdns?.localNetworkPermissionRequired && !mdns.localNetworkPermissionGranted) {
+    findings.push(
+      finding(
+        "warning",
+        "mdns_local_network_permission_restricted",
+        `API 37 local network permission is required for mDNS discovery but is not granted (permissionState: ${mdns.permissionState ?? "unknown"}).`,
+      ),
+    );
+  }
+}
+
+export function summarizeTailscale(payload) {
+  if (!payload) return null;
+  return {
+    available: true,
+    enabled: Boolean(payload.enabled),
+    hostname: payload.hostname ?? null,
+    status: payload.status ?? "unknown",
+    isRunning: Boolean(payload.isRunning),
+    ipv4: payload.ipv4 ?? null,
+    ipv6: payload.ipv6 ?? null,
+    magicDns: payload.magicDns ?? null,
+    activeForwardCount: payload.activeForwardCount ?? 0,
+    hasAuthKey: Boolean(payload.hasAuthKey),
+    hasOAuthCredentials: Boolean(payload.hasOAuthCredentials),
+    authKeyExpiresAt: payload.authKeyExpiresAt ?? null,
+    lastError: payload.lastError ?? null,
+  };
+}
+
+export function summarizeDiscovery(payload) {
+  if (!payload) return null;
+  const connectServices = payload.mdns?.connectServices ?? [];
+  const tcpServices = payload.mdns?.tcpServices ?? [];
+  const usbDevices = payload.usbDevices ?? [];
+  return {
+    available: true,
+    mdns: {
+      isDiscovering: Boolean(payload.mdns?.isDiscovering),
+      permissionState: payload.mdns?.permissionState ?? "unknown",
+      localNetworkPermissionRequired: Boolean(payload.mdns?.localNetworkPermissionRequired),
+      localNetworkPermissionGranted: Boolean(payload.mdns?.localNetworkPermissionGranted),
+      connectServiceCount: connectServices.length,
+      tcpServiceCount: tcpServices.length,
+    },
+    usbDeviceCount: usbDevices.length,
+    localAdb: payload.localAdb ?? null,
+  };
+}
+
+export function summarizeSessions(payload) {
+  if (!payload) return null;
+  const list = Array.isArray(payload.sessions) ? payload.sessions : [];
+  return {
+    available: true,
+    totalCount: list.length,
+    localDeviceCount: list.filter((item) => item.isLocalDevice).length,
+    sessions: list.map((item) => ({
+      id: item.id,
+      name: item.name,
+      isLocalDevice: Boolean(item.isLocalDevice),
+      groupIds: item.groupIds ?? [],
+      transports: [...new Set((item.connectionCandidates ?? []).map((candidate) => candidate.transport))],
+      hasShellPassword: Boolean(item.hasShellPassword),
+    })),
+  };
 }
 
 export function calculateMetricRates(before, after, elapsedMs) {

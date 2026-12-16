@@ -83,7 +83,7 @@ jobs:
           sdkmanager \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
-            "ndk;30.0.15729638" \
+            "ndk;30.0.16248370" \
             "cmake;4.1.2" \
             --channel=3
 

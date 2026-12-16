@@ -1,3 +1,40 @@
+# v4.4.3.21
+
+## Android 端内置 Tailscale（免 VpnService 跨网直连）(Built-in Android Tailscale without VpnService)
+
+- **用户态 4-ABI `tsnet-android.aar` 与 16 KB 页对齐**：集成无需 `VpnService` 权限的用户态 Tailscale 运行时，原生构建覆盖 `arm64-v8a` / `armeabi-v7a` / `x86_64` / `x86` 四架构并满足 Android 15+ 16 KB ELF 页对齐要求；针对 Android 11–16 SELinux 对 Netlink 路由套接字的限制，在原生层通过 `getifaddrs(3)` 适配网络接口枚举，保证跨系统版本稳定运行。
+- **凭据安全与自动续期**：Tailscale 配置与认证凭据通过 Android Keystore AES-256-GCM 加密存储，并内置 OAuth 客户端自动签发与续期临时授权密钥，无需用户手动反复生成。
+- **同层并发竞速与生命周期回收**：接入同层并发连接竞速体系（优先级 `USB > MDNS > TCP > TAILSCALE`，配备 280ms 决策窗避免慢链路抢跑）；本地端口转发租约（`ForwardLease`）严格绑定 `AdbConnection` 生命周期，结合应用前后台状态执行空闲连接回收，防止句柄与后台电量泄漏。
+- **独立地址槽位与去术语化 Miuix 设置页**：每个会话配置新增独立的 Tailscale 地址槽位，与局域网/USB 地址并行协作；在「设置 → ADB 管理」下提供遵循 Miuix 设计规范、去术语化的中英双语 Tailscale 设置页。
+- **Built-in Android Tailscale (VpnService-Free)**: Embedded a userspace 4-ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) `tsnet-android.aar` with 16 KB ELF page alignment and Android 11–16 SELinux `getifaddrs(3)` interface enumeration support—requiring no `VpnService` permission. Added Android Keystore AES-256-GCM credential encryption, automatic OAuth key renewal, same-layer concurrent connection racing (`USB > MDNS > TCP > TAILSCALE` with a 280ms decision window), `ForwardLease` lifecycle binding to `AdbConnection` with foreground/background idle reclamation, a dedicated per-session Tailscale address slot, and a de-jargoned bilingual Miuix settings screen.
+
+## NDK 升级至正式版 `30.0.16248370` (Stable NDK `30.0.16248370` Alignment)
+
+- **全链路构建工具链统一**：将本地与 CI 构建环境 NDK 统一升级至正式版 `30.0.16248370`，同步对齐 `Screen-Remote/app/build.gradle.kts`、`external/dadb/dadb-android/build.gradle.kts` 与 `.github/workflows/build-and-release.yml`。
+- **Toolchain NDK Alignment**: Upgraded the local and CI NDK toolchain to stable `30.0.16248370` across `Screen-Remote/app/build.gradle.kts`, `external/dadb/dadb-android/build.gradle.kts`, and `.github/workflows/build-and-release.yml`.
+
+## 修复 API 37 静默 mDNS 扫描误弹本地网络授权框 (Fix Spurious API 37 Local Network Dialog on Silent mDNS Scan)
+
+- **权限门控与授权后自动恢复**：在 `MdnsSessionDiscoveryManager` 中为 Android API 37+ 增加 `ACCESS_LOCAL_NETWORK` 权限门控，避免后台/静默 mDNS 在线状态探测意外触发系统「选择要连接的设备」本地网络授权弹窗，并在用户显式授权后自动恢复局域网发现。
+- **API 37 `ACCESS_LOCAL_NETWORK` Gating**: Gated silent mDNS discovery in `MdnsSessionDiscoveryManager` on `ACCESS_LOCAL_NETWORK` for Android API 37+ to stop spurious system "Choose a device to connect" local-network prompts, automatically resuming discovery once permission is granted.
+
+## 首页会话卡片交互与 iOS 风格拖拽动效升级 (Home Session Card Gestures & iOS-Style Drag Polish)
+
+- **去把手整卡直觉交互**：移除卡片右下角拖动把手，统一为整卡交互——长按不动松手弹出操作菜单，长按并拖动直接进入拖拽排序，消除双重触发与误触。
+- **精细化拖拽动效反馈**：引入 iOS 风格浮起阴影与高光、虚线落位槽盒子、非拖动卡片景深退让以及落位动画期间的 `zIndex` 防穿模保护，拖放体验更自然跟手。
+- **Full-Card Drag & iOS-Style Visuals**: Removed the bottom-right drag handle in favor of unified full-card gestures (long-press and release for context menu; long-press and move for direct drag reordering) with iOS-style lift shadows, a dashed drop-slot placeholder box, depth-of-field recession for resting cards, and settle-phase anti-clipping z-order protection.
+
+## 全功能引导体系升级（14 页双语指南 + 设置常驻回看）(14-Page Bilingual Feature Guide & Permanent Settings Entry)
+
+- **14 页全量能力与排障引导**：升级为 14 张覆盖全量核心能力与高频排障指引的中英双语引导卡片，顶部采用进度条与页码指示，底部提供「上一页 / 下一页」单手翻页按钮。
+- **解耦版本号与常驻回看入口**：将自动弹出逻辑与版本号解耦，仅在首次安装使用时自动展示，避免老用户每次升级被打断；同时在「设置 → 反馈与支持」底部新增常驻「功能引导」入口，支持随时回看。
+- **Upgraded 14-Page Onboarding & Settings Entry**: Expanded onboarding into 14 bilingual guide cards covering full capabilities and common troubleshooting with a progress bar, page counter, and one-handed Prev/Next buttons. Decoupled auto-popup from version upgrades so it appears only on first use, and added a permanent "Feature Guide" entry at the bottom of Settings → Feedback & Support.
+
+## 主页与设置页水平滑动导航 (Horizontal Swipe Navigation Between Home & Settings)
+
+- **顺滑双端滑动切换**：主页空闲态支持向左滑动直接进入设置页；设置根页面支持向右滑动并伴随实时 `translationX` 跟手位移离开设置，同时与纵向滚动、边缘返回手势及拖拽排序保持严格冲突隔离。
+- **Swipe-to-Settings Navigation**: Added horizontal swipe-left on the idle home screen to open Settings and swipe-right on the Settings root screen with live `translationX` tracking to dismiss Settings, cleanly isolated from vertical scrolling, system edge gestures, and drag reordering.
+
 # v4.4.3.20
 
 ## 非 Root 远程图案/文本解锁 (Non-Root Remote Pattern & Text Unlock)

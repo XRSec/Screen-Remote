@@ -1,5 +1,11 @@
 # v4.4.3.20
 
+## 非 Root 远程图案/文本解锁 (Non-Root Remote Pattern & Text Unlock)
+
+- **悬浮菜单一键远程解锁（#3）**：在远控悬浮菜单（更多操作折叠行）中新增图案密码 / 文本密码远程解锁入口，无需 Root 权限即可在锁屏状态下唤醒屏幕、上滑调出锁屏界面并完成 3×3 九宫格图案滑动或文本/PIN 密码输入解锁。
+- **架构重构与安全/兼容性加固**：拆分为独立 `feature/remote/unlock/` 引擎，实现视频流分辨率到物理屏幕坐标的精准换算（兼容默认 `maxSize=1920` 缩放与横竖屏切换）、日志敏感信息脱敏、取消/异常路径下的手势触点释放与协程清理、图案区域缓存防误触保护，以及对齐应用主题的 Miuix / `IOSAlertDialog` 双语界面。
+- **Non-Root Remote Pattern & Text Unlock (#3)**: Added a remote unlock entry in the floating toolbar's expanded menu supporting both 3×3 pattern gestures and text/PIN password unlock without root. Extracted the dedicated `feature/remote/unlock/` engine with video-to-device coordinate mapping (supporting `maxSize` scaling and orientation changes), redacted diagnostics, cancellation-safe touch release, pattern bounds caching guards, and bilingual Miuix/`IOSAlertDialog` UI.
+
 ## 首页会话列表拖拽排序 (Home Session List Drag-and-Drop Reordering)
 
 - **支持拖拽调整会话顺序并持久化**：首页会话列表新增卡片拖拽手柄，在全部会话与分组筛选视图下均可按住拖动调整会话顺序并持久化保存；分组筛选视图采用槽位保留子集重排，不影响其他分组会话相对位置，同时支持列表边缘自动滚动、平滑补间动画，并完整保留单击连接与长按上下文菜单交互。
